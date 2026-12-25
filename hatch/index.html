@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+  <title>打开 Hatch</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c0b;
+      --surface: #161816;
+      --hairline: #2c302c;
+      --paper: #f1f0ea;
+      --body: #c4c7c0;
+      --muted: #8b9088;
+      --accent: #47c78e;
+      --on-accent: #09130e;
+      --fault: #e3685c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--paper);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+    .desc {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--body);
+    }
+    .meta {
+      background: var(--bg);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      word-break: break-all;
+      color: var(--body);
+    }
+    .meta-label {
+      color: var(--muted);
+      margin-right: 6px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      text-align: center;
+      text-decoration: none;
+      font-size: 14.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--on-accent);
+      margin-bottom: 10px;
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--paper);
+      border-color: var(--hairline);
+      margin-bottom: 10px;
+    }
+    .btn-disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .tip {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(71, 199, 142, 0.1);
+      border: 1px solid rgba(71, 199, 142, 0.28);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--body);
+    }
+    .tip.error {
+      background: rgba(227, 104, 92, 0.12);
+      border-color: rgba(227, 104, 92, 0.35);
+      color: #f4b7b1;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">HATCH · APP LINK</div>
+    <h1 id="title">正在打开 Hatch</h1>
+    <p id="desc" class="desc">将通过单配置独立锁定窗口打开目标工作区。</p>
+
+    <div id="meta" class="meta hidden">
+      <div><span class="meta-label">profile:</span><span id="meta-profile"></span></div>
+      <div id="meta-path-row" class="hidden"><span class="meta-label">path:</span><span id="meta-path"></span></div>
+    </div>
+
+    <a id="btn-intent" class="btn btn-primary btn-disabled" href="#">在 Hatch 中打开</a>
+    <a id="btn-scheme" class="btn btn-secondary btn-disabled" href="#">使用 hatch:// 协议唤起</a>
+    <button id="btn-copy" class="btn btn-secondary" type="button">复制链接</button>
+
+    <div id="tip" class="tip hidden"></div>
+  </main>
+
+  <script>
+    (function () {
+      var PACKAGE_NAME = "io.github.h46incon.hatch";
+      var MAX_PROFILE_LEN = 128;
+      var MAX_PATH_LEN = 512;
+
+      function decodeParam(raw, plusAsSpace) {
+        try {
+          var s = plusAsSpace ? raw.replace(/\+/g, " ") : raw;
+          return decodeURIComponent(s);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function parseRawQuery(search) {
+        var out = {};
+        if (!search || search.length <= 1) return out;
+        var parts = search.slice(1).split("&");
+        for (var i = 0; i < parts.length; i++) {
+          if (!parts[i]) continue;
+          var idx = parts[i].indexOf("=");
+          var rk = idx >= 0 ? parts[i].slice(0, idx) : parts[i];
+          var rv = idx >= 0 ? parts[i].slice(idx + 1) : "";
+          var k = decodeParam(rk, true);
+          if (k === null) return null;
+          if (!(k in out)) out[k] = rv;
+        }
+        return out;
+      }
+
+      function hasControlChars(s) {
+        for (var i = 0; i < s.length; i++) {
+          var code = s.charCodeAt(i);
+          if (code < 0x20 || code === 0x7f) return true;
+        }
+        return false;
+      }
+
+      function normalizeRelativePath(raw) {
+        var trimmed = raw.trim();
+        if (!trimmed) return "";
+        if (trimmed.length > MAX_PATH_LEN) return null;
+        if (hasControlChars(trimmed) || /\s/.test(trimmed)) return null;
+        if (trimmed.indexOf("\\") >= 0) return null;
+        if (trimmed.indexOf("://") >= 0 || trimmed.indexOf("//") === 0) return null;
+        var beforeDelim = trimmed.split("/")[0].split("?")[0].split("#")[0];
+        if (beforeDelim.indexOf(":") >= 0) return null;
+        var normalized = trimmed.charAt(0) === "/" ? trimmed : "/" + trimmed;
+        if (normalized.indexOf("//") === 0) return null;
+        var pathOnly = normalized.split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase();
+        if (pathOnly === "/auth/login" || pathOnly === "/auth/logged-out") return null;
+        return normalized;
+      }
+
+      var titleEl = document.getElementById("title");
+      var descEl = document.getElementById("desc");
+      var metaEl = document.getElementById("meta");
+      var metaProfileEl = document.getElementById("meta-profile");
+      var metaPathRowEl = document.getElementById("meta-path-row");
+      var metaPathEl = document.getElementById("meta-path");
+      var btnIntent = document.getElementById("btn-intent");
+      var btnScheme = document.getElementById("btn-scheme");
+      var btnCopy = document.getElementById("btn-copy");
+      var tipEl = document.getElementById("tip");
+
+      function showError(title, message) {
+        titleEl.textContent = title;
+        descEl.textContent = message;
+        tipEl.textContent = "链接格式：https://incorzz.github.io/hatch/open/?profile=<配置ID或名称>&path=<相对路径>";
+        tipEl.className = "tip error";
+      }
+
+      btnCopy.addEventListener("click", function () {
+        var url = window.location.href;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () {
+            btnCopy.textContent = "已复制链接";
+            setTimeout(function () { btnCopy.textContent = "复制链接"; }, 2000);
+          });
+        }
+      });
+
+      var params = parseRawQuery(window.location.search);
+      if (params === null) {
+        showError("链接格式无效", "URL 查询参数包含无效编码。");
+        return;
+      }
+
+      var rawProfile = params.profile;
+      var profile = typeof rawProfile === "string" ? decodeParam(rawProfile, true) : null;
+      if (profile !== null) profile = profile.trim();
+      if (!profile || profile.length > MAX_PROFILE_LEN || hasControlChars(profile)) {
+        showError("缺少目标配置", "未在链接中找到有效的 profile 参数。");
+        return;
+      }
+
+      var normalizedPath = "";
+      if (typeof params.path === "string" && params.path.length > 0) {
+        var decodedPath = decodeParam(params.path, false);
+        if (decodedPath === null) {
+          showError("目标路径无效", "path 参数包含无效的百分比编码。");
+          return;
+        }
+        normalizedPath = normalizeRelativePath(decodedPath);
+        if (normalizedPath === null) {
+          showError("目标路径被拦截", "仅允许传递同源相对路径，不可包含外域地址、反斜杠或 /auth/login。");
+          return;
+        }
+      }
+
+      metaProfileEl.textContent = profile;
+      metaEl.classList.remove("hidden");
+      if (normalizedPath) {
+        metaPathEl.textContent = normalizedPath;
+        metaPathRowEl.classList.remove("hidden");
+      }
+
+      var query = "profile=" + encodeURIComponent(profile);
+      if (normalizedPath) {
+        query += "&path=" + encodeURIComponent(normalizedPath);
+      }
+      var customUrl = "hatch://open?" + query;
+      var intentUrl = "intent://open?" + query + "#Intent;scheme=hatch;package=" + PACKAGE_NAME + ";end";
+
+      btnIntent.href = intentUrl;
+      btnScheme.href = customUrl;
+      btnIntent.classList.remove("btn-disabled");
+      btnScheme.classList.remove("btn-disabled");
+
+      var ua = navigator.userAgent || "";
+      var isAndroid = /Android/i.test(ua);
+      var isFeishu = /Lark|Feishu/i.test(ua);
+
+      if (isFeishu) {
+        tipEl.textContent = "当前在飞书内置浏览器中。如上方按钮未拉起 Hatch，请点击右上角「···」选择「在浏览器中打开」。";
+        tipEl.className = "tip";
+      } else if (!isAndroid) {
+        tipEl.textContent = "此链接用于 Android 设备上已安装的 Hatch 客户端，请在手机端打开。";
+        tipEl.className = "tip";
+      } else {
+        tipEl.textContent = "如果未自动拉起，请点按上方「在 Hatch 中打开」按钮，或在系统设置 → 应用 → Hatch → 默认打开 中确认已启用 incorzz.github.io。";
+        tipEl.className = "tip";
+      }
+    })();
+  </script>
+</body>
+</html>
