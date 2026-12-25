@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.h46incon.hatch",
+      "sha256_cert_fingerprints": [
+        "64:C1:82:DF:B2:80:ED:4C:F2:FF:DF:75:6F:96:EB:9C:89:47:68:6B:BE:A8:E4:AD:76:6F:40:05:63:99:02:D9",
+        "B1:E3:A0:8B:0D:C7:87:DF:E8:9C:7F:16:FC:CC:19:68:D4:44:2E:EE:FB:EA:BD:2B:36:EC:D6:51:D5:D8:7E:F1"
+      ]
+    }
+  }
+]
